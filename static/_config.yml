@@ -1,4 +1,4 @@
 # CHANGEME: Set these variable to your liking
-title: ESPHome Project Template
-description: Powered by ESPHome and ESP Web Tools
+title: Delta Touch2O VoiceIQ Replacement
+description: ESPHome firmware that replaces Delta's discontinued VoiceIQ module on a Touch2O kitchen faucet
 theme: jekyll-theme-slate

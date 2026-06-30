@@ -1,0 +1,152 @@
+# Delta Touch2O direct controller on a Seeed XIAO ESP32-C5.
+#
+# This replaces the VoiceIQ module entirely - there's no original VoiceIQ
+# module in this setup, so the XIAO talks directly to the faucet's Touch2O
+# module over the RJ45 harness, taking over the role the VoiceIQ module used
+# to play.
+#
+# Protocol, packet bytes, and handshake timing are ported from the verified
+# working Touch2O_Controller_HE_ESP32Mini.ino reference sketch (originally
+# written for a classic ESP32 dev board with hardware UART2 on GPIO16/17 and
+# the handshake line on GPIO21). The actual implementation lives in
+# components/touch2o_valve/.
+#
+# Pin mapping (RJ45 breakout -> XIAO):
+#   1  9V            -> Mini-360 buck converter input (trim output to 5.0-5.1V,
+#                        feed into the XIAO's "5V" pad - it has no wide-range
+#                        VIN like a classic ESP32 dev board)
+#   2  ??? unknown   -> NOT WIRED. Unused in the reference sketch; leave
+#                        disconnected unless the faucet doesn't respond, in
+#                        which case investigate further.
+#   3  Tx (faucet's "Status Report" output) -> D7 / GPIO12 (UART RX)
+#   4  VoiceIQ Enable -> NOT WIRED. The reference sketch never touches this
+#                        pin and the faucet still responds correctly, so it's
+#                        not needed for basic open/close control.
+#   5  GND           -> common ground (Mini-360, XIAO, faucet harness)
+#   6  Rx (faucet's "Command" input) -> D6 / GPIO11 (UART TX)
+#   7  Request_IN / Acknowledge_OUT (handshake) -> D3 / GPIO7, open-drain with
+#                        internal pull-up, idle HIGH
+#   8  Not used
+#
+# Before trusting this on the real faucet: bench test it first (USB power is
+# fine) and confirm in the logs that you're receiving "Faucet reports valve
+# OPEN/CLOSED" messages when you toggle the switch and when you touch the
+# faucet manually, to validate the wiring and confirm pin numbering on your
+# actual harness matches this table.
+
+substitutions:
+  # Fixed duration used for the calibration test pour. Run the calibration
+  # button, measure how much water actually came out during this many
+  # seconds, and enter that volume into the "Faucet Calibration Volume"
+  # number. Everything else derives the flow rate from that.
+  calibration_pour_seconds: "10"
+
+esphome:
+  name: delta-touch-voiceiq
+  friendly_name: Delta Touch VoiceIQ
+
+external_components:
+  - source:
+      type: local
+      path: includes/components/
+    components: [touch2o_valve]
+      
+
+esp32:
+  variant: esp32c5
+
+logger:
+  level: debug
+
+api:
+  encryption:
+    key: !secret esphome_encryption_key
+  actions:
+    - action: pour_floz
+      variables:
+        amount_floz: float
+      then:
+        - script.execute:
+            id: pour_floz_script
+            amount_floz: !lambda 'return amount_floz;'
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid_not
+  password: !secret wifi_password_not
+  fast_connect: true
+  use_address: 172.16.30.163
+
+captive_portal:
+
+status_led:
+  pin:
+    number: GPIO27   # onboard user LED "L"
+    inverted: true   # LED was on at idle with nothing attached -> wrong polarity
+
+uart:
+  id: faucet_uart
+  tx_pin: GPIO11   # D6 - pin 6, "Rx: Command" into the faucet
+  rx_pin: GPIO12   # D7 - pin 3, "Tx: Status Report" from the faucet
+  baud_rate: 9600
+
+switch:
+  - platform: touch2o_valve
+    name: "Kitchen Faucet Valve"
+    id: faucet_valve
+    uart_id: faucet_uart
+    handshake_pin: GPIO7   # D3 - pin 7, Request_IN / Acknowledge_OUT
+
+# There's no flow sensor on this faucet, so poured volume is estimated from a
+# calibrated flow rate: open the valve for a known time, measure what came
+# out, and enter that volume here. All "pour N fl oz" buttons derive their
+# open time from this number.
+number:
+  - platform: template
+    name: "Faucet Calibration Volume"
+    id: calibration_volume_floz
+    icon: mdi:cup-water
+    unit_of_measurement: "fl oz"
+    min_value: 0
+    max_value: 64
+    step: 0.1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+
+script:
+  - id: pour_floz_script
+    mode: single
+    parameters:
+      amount_floz: float
+    then:
+      - if:
+          condition:
+            lambda: 'return amount_floz > 0 && id(calibration_volume_floz).state > 0;'
+          then:
+            - switch.turn_on: faucet_valve
+            - delay: !lambda |-
+                float pour_seconds = (amount_floz / id(calibration_volume_floz).state) * ${calibration_pour_seconds}.0f;
+                return (uint32_t) (pour_seconds * 1000.0f);
+            - switch.turn_off: faucet_valve
+          else:
+            - logger.log: "Faucet pour: invalid amount or not calibrated"
+
+button:
+  - platform: template
+    name: "Faucet Run Calibration Test Pour"
+    icon: mdi:timer-outline
+    on_press:
+      - switch.turn_on: faucet_valve
+      - delay: ${calibration_pour_seconds}s
+      - switch.turn_off: faucet_valve
+
+  - platform: template
+    name: "Faucet Pour 8 fl oz"
+    icon: mdi:cup-water
+    on_press:
+      - script.execute:
+          id: pour_floz_script
+          amount_floz: 8.0
