@@ -42,8 +42,8 @@ substitutions:
   calibration_pour_seconds: "10"
 
 esphome:
-  name: delta-touch-voiceiq
-  friendly_name: Delta Touch VoiceIQ
+  name: delta-touch-espiq
+  friendly_name: Delta Touch ESPIQ
 
 external_components:
   - source:

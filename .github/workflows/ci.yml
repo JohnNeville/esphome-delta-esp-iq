@@ -22,7 +22,7 @@ jobs:
       matrix:
         #### Modify below here to match your project ####
         file:
-          - delta_touch_voiceiq
+          - delta_touch_espiq
         #### Modify above here to match your project ####
 
         esphome-version:

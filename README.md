@@ -14,10 +14,6 @@ control of these faucets while leaving the physical touch sensor working
 only added remote control on top of it). The protocol between the two
 modules was reverse-engineered by the community - see the
 [Hubitat community thread](https://community.hubitat.com/t/delta-voiceiq-integration-killed/158256)
-- and `Touch2O_Controller_HE_ESP32Mini.ino` in this repo is a verified working
-Arduino/SmartThings sketch from that effort. This project ports that
-protocol to ESPHome/Home Assistant and targets the XIAO ESP32-C5 instead of
-a classic ESP32 dev board.
 
 ## Hardware
 
@@ -63,15 +59,13 @@ heartbeat.
 
 ## Project structure
 
-- `delta_touch_voiceiq.yaml` - main ESPHome config
+- `delta_touch_espiq.yaml` - main ESPHome config
 - `includes/components/touch2o_valve/` - custom ESPHome external component
   implementing the protocol above as a `switch` platform (`touch2o_valve`).
   It owns the UART and the handshake GPIO, sends the heartbeat/open/close
   packets, and parses incoming status packets to publish the switch's real
   state (not just the commanded state - it waits for the faucet's own
   confirmation).
-- `Touch2O_Controller_HE_ESP32Mini.ino` - original reference sketch the
-  protocol was ported from
 - `secrets.yaml` - WiFi/API/OTA credentials (not meant to be committed/shared)
 
 ## Entities
@@ -98,7 +92,7 @@ drift with water pressure changes elsewhere in the house.
 
 ## Pouring an arbitrary amount from Home Assistant
 
-The device exposes a native Home Assistant action, `esphome.delta_touch_voiceiq_pour_floz`,
+The device exposes a native Home Assistant action, `esphome.delta_touch_espiq_pour_floz`,
 taking a single `amount_floz` (float) parameter. Call it directly from
 Developer Tools -> Actions, from an automation, or wrap it in a Home
 Assistant script (outside this repo, e.g. in HA's `scripts.yaml` or via the
@@ -116,7 +110,7 @@ pour_water:
           step: 0.5
           unit_of_measurement: fl oz
   sequence:
-    - action: esphome.delta_touch_voiceiq_pour_floz
+    - action: esphome.delta_touch_espiq_pour_floz
       data:
         amount_floz: "{{ amount_floz }}"
 ```
